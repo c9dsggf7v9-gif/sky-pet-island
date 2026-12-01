@@ -98,6 +98,27 @@ header{position:fixed;z-index:3;left:22px;right:22px;top:18px;display:flex;justi
  </div>
 </div>
 
+
+<div id="dayNightControl" aria-label="日夜切換控制">
+ <div class="dn-title">🌤️ 園區時間</div>
+ <div id="dnStatus">自動同步中</div>
+ <div class="dn-buttons">
+  <button type="button" data-dn="auto" class="active">自動</button>
+  <button type="button" data-dn="day">☀️ 白天</button>
+  <button type="button" data-dn="night">🌙 黑夜</button>
+ </div>
+</div>
+<style>
+#dayNightControl{position:fixed;z-index:18;right:18px;top:18px;width:190px;padding:12px 13px;border:1px solid #ffffffa8;border-radius:15px;background:#ffffffd9;color:#36534e;box-shadow:0 8px 26px #1d3d4630;backdrop-filter:blur(12px);font:13px/1.45 system-ui,sans-serif}
+#dayNightControl .dn-title{font-weight:800;font-size:14px;margin-bottom:3px}
+#dnStatus{font-size:11px;color:#607b76;margin-bottom:9px}
+#dayNightControl .dn-buttons{display:flex;gap:5px}
+#dayNightControl button{flex:1;border:1px solid #d2e0d9;border-radius:8px;padding:7px 3px;background:#fff;color:#45645c;font-size:11px;font-weight:750;cursor:pointer}
+#dayNightControl button.active{background:#527f75;border-color:#527f75;color:#fff}
+body.npc-dialogue-mode #dayNightControl{display:none!important}
+@media(max-width:600px){#dayNightControl{right:10px;top:10px;width:164px;padding:9px}.dn-title{font-size:12px!important}#dayNightControl button{font-size:10px}}
+</style>
+
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -441,9 +462,11 @@ function building(g,id,x,z,roofColor,scale=1){
  b.traverse(o=>{if(o.isMesh){o.userData.building=id;clickable.push(o)}});
  return b;
 }
-building(islands.service,'service',0,0,mint,1.08);
-building(islands.cats,'cats',-.2,-.1,pink,1.0);
-building(islands.dogs,'dogs',-.2,-.1,blue,1.0);
+const buildingGroups={
+ service:building(islands.service,'service',0,0,mint,1.08),
+ cats:building(islands.cats,'cats',-.2,-.1,pink,1.0),
+ dogs:building(islands.dogs,'dogs',-.2,-.1,blue,1.0)
+};
 
 // Small garden details on each island
 function tree(g,x,z,s=1){
@@ -842,6 +865,51 @@ function pet(g,x,z,color,isCat=true){
 const catPet=pet(islands.cats,-1.55,1.65,0xffe5ec,true);
 const dogPet=pet(islands.dogs,1.45,1.55,0xf2c18e,false);
 
+// A small pack of dogs enjoys the playground automatically.
+const playDogs=[
+ pet(islands.play,-3.1,-1.2,0xf2c18e,false),
+ pet(islands.play,1.0,-3.2,0xd99a63,false),
+ pet(islands.play,3.2,1.1,0xf7d7a5,false)
+];
+playDogs.forEach((p,i)=>{
+ p.userData.playgroundRunner=true;
+ p.userData.runnerPhase=i*2.1;
+ p.userData.runnerCenter=[[-3.1,-1.2],[1.0,-3.2],[3.2,1.1]][i];
+ p.userData.action='play';
+ p.userData.actionUntil=Infinity;
+});
+
+let playgroundDogsResting=false;
+const playDogBeds=[[-1.25,.39,.72],[0,.39,.88],[1.25,.39,.72]];
+function setPlaygroundDogsResting(resting){
+ if(playgroundDogsResting===resting)return;
+ playgroundDogsResting=resting;
+ playDogs.forEach((p,i)=>{
+  if(resting){
+   if(p.parent)p.parent.remove(p);
+   interiorGroups.dogs.add(p);
+   p.position.set(...playDogBeds[i]);
+   p.rotation.set(0,Math.PI,0);
+   p.userData.indoorResident=true;
+   p.userData.indoorPose='lie';
+   p.userData.restingAtNight=true;
+   p.userData.action='idle';
+   p.userData.actionUntil=0;
+  }else{
+   if(p.parent)p.parent.remove(p);
+   islands.play.add(p);
+   p.position.set(playDogs[i].userData.runnerCenter[0],2.12,playDogs[i].userData.runnerCenter[1]);
+   p.rotation.set(0,0,0);
+   p.userData.indoorResident=false;
+   p.userData.indoorPose=null;
+   p.userData.restingAtNight=false;
+   p.userData.action='play';
+   p.userData.actionUntil=Infinity;
+  }
+ });
+}
+
+
 function petMessage(p){
  const d=p.userData;
  const label=d.petName;
@@ -855,6 +923,36 @@ function petMessage(p){
 // Small welcome fountain on the service island
 mesh(new THREE.CylinderGeometry(.75,.9,.22,8),wood,islands.service,[0,2.08,2.7]);
 mesh(new THREE.CylinderGeometry(.48,.48,.12,8),water,islands.service,[0,2.25,2.7]);
+
+
+// Decorative garden lanterns. Their warm bulbs and point lights switch on after dusk.
+const nightLamps=[];
+function addGardenLamp(parent,x,z,scale=1){
+ const poleMat=wood, metalMat=gold;
+ const lamp=new THREE.Group();
+ lamp.position.set(x,2.12,z);
+ lamp.scale.setScalar(scale);
+ parent.add(lamp);
+ mesh(new THREE.CylinderGeometry(.075,.11,1.42,7),poleMat,lamp,[0,.71,0]);
+ mesh(new THREE.CylinderGeometry(.18,.16,.12,8),metalMat,lamp,[0,1.40,0]);
+ mesh(new THREE.CylinderGeometry(.25,.20,.10,8),poleMat,lamp,[0,1.50,0]);
+ mesh(new THREE.CylinderGeometry(.17,.21,.34,6),metalMat,lamp,[0,1.72,0]);
+ const bulb=mesh(new THREE.SphereGeometry(.13,9,7),
+  new THREE.MeshBasicMaterial({color:0xffd88a,transparent:true,opacity:0}),lamp,[0,1.72,0]);
+ const glow=mesh(new THREE.SphereGeometry(.30,9,7),
+  new THREE.MeshBasicMaterial({color:0xffc66e,transparent:true,opacity:0,depthWrite:false}),lamp,[0,1.72,0]);
+ const light=new THREE.PointLight(0xffc77b,0,5.5,2);
+ light.position.set(0,1.72,0);lamp.add(light);
+ nightLamps.push({bulb,glow,light});
+}
+for(const [parent,coords] of [
+ [islands.service,[[-4.2,0],[4.2,0],[0,-4.0],[0,4.0]]],
+ [islands.cats,[[-3.5,0],[3.5,0],[0,-3.4],[0,3.4]]],
+ [islands.dogs,[[-3.5,0],[3.5,0],[0,-3.4],[0,3.4]]],
+ [islands.play,[[-6.4,-3.5],[6.4,-3.5],[-6.4,3.5],[6.4,3.5],[0,-7.2],[0,7.2]]]
+]){
+ coords.forEach(([x,z])=>addGardenLamp(parent,x,z,parent===islands.play?.9:.82));
+}
 
 // Soft low-poly cloud banks frame the islands without hiding the buildings.
 const driftingClouds=[];
@@ -889,6 +987,103 @@ const sunDiscMat=new THREE.MeshBasicMaterial({color:0xfff0c7});
 const sunDisc=mesh(new THREE.SphereGeometry(2.15,18,12),sunDiscMat,scene,[-31,27,-43]);
 const sunHaloMat=new THREE.MeshBasicMaterial({color:0xfff4d8,transparent:true,opacity:.13,depthWrite:false});
 const sunHalo=mesh(new THREE.SphereGeometry(3.5,18,12),sunHaloMat,scene,[-31,27,-43]);
+
+// Real-world day/night system: Taichung-area solar position follows the device's local clock.
+// The automatic mode uses date-dependent solar declination and equation-of-time calculations.
+const moonMat=new THREE.MeshBasicMaterial({color:0xe4edff});
+const moonDisc=mesh(new THREE.SphereGeometry(1.65,18,12),moonMat,scene,[31,22,43]);
+const moonGlow=mesh(new THREE.SphereGeometry(2.8,18,12),
+ new THREE.MeshBasicMaterial({color:0xc8d9ff,transparent:true,opacity:0,depthWrite:false}),scene,[31,22,43]);
+const nightStars=[];
+for(let i=0;i<105;i++){
+ const a=i*2.399963, ring=13+(i%9)*4.1;
+ const x=Math.cos(a)*ring, z=Math.sin(a)*ring;
+ const y=12+(i%7)*3.1;
+ const star=mesh(new THREE.SphereGeometry(.055+(i%3)*.018,6,5),
+  new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0}),scene,[x,y,z]);
+ nightStars.push(star);
+}
+let dayNightMode='auto'; // auto | day | night
+let dayNightBlend=1;
+const dnStatus=document.querySelector('#dnStatus');
+const dnButtons=[...document.querySelectorAll('#dayNightControl button')];
+function solarState(date){
+ const rad=Math.PI/180, dayOfYear=Math.floor((Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())-Date.UTC(date.getFullYear(),0,0))/86400000);
+ const hour=date.getHours()+date.getMinutes()/60+date.getSeconds()/3600;
+ const gamma=2*Math.PI/365*(dayOfYear-1+(hour-12)/24);
+ const eq=229.18*(0.000075+0.001868*Math.cos(gamma)-0.032077*Math.sin(gamma)-0.014615*Math.cos(2*gamma)-0.040849*Math.sin(2*gamma));
+ const decl=0.006918-0.399912*Math.cos(gamma)+0.070257*Math.sin(gamma)-0.006758*Math.cos(2*gamma)+0.000907*Math.sin(2*gamma)-0.002697*Math.cos(3*gamma)+0.00148*Math.sin(3*gamma);
+ const lat=24.15*rad, lon=120.67, timezoneOffset=-date.getTimezoneOffset()/60;
+ const solarMinutes=hour*60+eq+4*lon-60*timezoneOffset;
+ const ha=(solarMinutes/4-180)*rad;
+ const sinEl=Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(ha);
+ const elevation=Math.asin(Math.max(-1,Math.min(1,sinEl)))/rad;
+ const az=Math.atan2(Math.sin(ha),Math.cos(ha)*Math.sin(lat)-Math.tan(decl)*Math.cos(lat))+Math.PI;
+ return {elevation,az,hour};
+}
+const daySky=new THREE.Color(0xc9eaf7), duskSky=new THREE.Color(0xe8a77e), nightSky=new THREE.Color(0x101b38);
+const dayFog=new THREE.Color(0xc9eaf7), nightFog=new THREE.Color(0x101b38);
+const daySunColor=new THREE.Color(0xfff1d8), nightSunColor=new THREE.Color(0x8da8d8);
+const dayHemSky=new THREE.Color(0xf4fbff), nightHemSky=new THREE.Color(0x34466f);
+const dayHemGround=new THREE.Color(0x88a991), nightHemGround=new THREE.Color(0x20283d);
+const solarTempColor=new THREE.Color();
+function setDayNightMode(mode){
+ dayNightMode=mode;
+ dnButtons.forEach(b=>b.classList.toggle('active',b.dataset.dn===mode));
+}
+dnButtons.forEach(b=>b.addEventListener('click',()=>setDayNightMode(b.dataset.dn)));
+function updateDayNight(now){
+ const date=new Date();
+ const solar=solarState(date);
+ let target;
+ if(dayNightMode==='day') target=1;
+ else if(dayNightMode==='night') target=0;
+ else target=THREE.MathUtils.smoothstep(solar.elevation,-6,5);
+ dayNightBlend=THREE.MathUtils.damp(dayNightBlend,target,1.25,1/60);
+ const t=dayNightBlend;
+ nightLamps.forEach(({bulb,glow,light})=>{const power=1-t;bulb.material.opacity=power;glow.material.opacity=power*.22;light.intensity=power*1.65;});
+ setPlaygroundDogsResting(t<.28);
+ const twilight=1-THREE.MathUtils.smoothstep(Math.abs(solar.elevation),2,13);
+ const skyColor=nightSky.clone().lerp(daySky,t);
+ if(dayNightMode==='auto'&&twilight>.01) skyColor.lerp(duskSky,twilight*.42*(solar.elevation<0?1:.65));
+ if(!activeInterior) scene.background.copy(skyColor);
+ if(scene.fog && !activeInterior) scene.fog.color.copy(skyColor);
+ sun.intensity=.10+2.15*t;
+ sun.color.copy(nightSunColor).lerp(daySunColor,t);
+ const az=solar.az;
+ const elevation=(dayNightMode==='auto'?Math.max(-8,solar.elevation):dayNightMode==='day'?42:-24)*Math.PI/180;
+ sun.position.set(-Math.sin(az)*Math.cos(elevation)*38,Math.sin(elevation)*38,-Math.cos(az)*Math.cos(elevation)*38);
+ fillLight.intensity=.12+.62*t;
+ softFront.intensity=.12+.23*t;
+ const hemi=scene.children.find(o=>o.isHemisphereLight);
+ if(hemi){
+  hemi.intensity=.38+1.37*t;
+  hemi.color.copy(nightHemSky).lerp(dayHemSky,t);
+  hemi.groundColor.copy(nightHemGround).lerp(dayHemGround,t);
+ }
+ // Move the sun and moon in opposite arcs; hide the sun below the horizon.
+ const arcY=Math.max(-5,Math.sin(elevation)*34);
+ sunDisc.position.set(-Math.sin(az)*34,Math.max(-7,arcY),-Math.cos(az)*34);
+ sunHalo.position.copy(sunDisc.position);
+ sunDisc.visible=t>.12;
+ sunHalo.visible=t>.12;
+ moonDisc.position.set(Math.sin(az)*31,Math.max(5,Math.sin(-elevation)*25),Math.cos(az)*31);
+ moonGlow.position.copy(moonDisc.position);
+ moonDisc.visible=t<.78;
+ moonGlow.visible=t<.78;
+ moonGlow.material.opacity=(1-t)*.12;
+ nightStars.forEach((s,i)=>{
+  s.material.opacity=(1-t)*(.55+(i%4)*.1);
+  s.visible=t<.92;
+ });
+ if(dayNightMode==='auto'){
+  const hh=String(date.getHours()).padStart(2,'0'), mm=String(date.getMinutes()).padStart(2,'0');
+  dnStatus.textContent=`自動同步｜${hh}:${mm}｜${solar.elevation>-6?'日間／黃昏':'夜間'}`;
+ }else{
+  dnStatus.textContent=dayNightMode==='day'?'手動模式｜白天':'手動模式｜黑夜';
+ }
+}
+
 const glintMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.72});
 const skyGlints=[];
 for(let i=0;i<18;i++){
@@ -907,9 +1102,366 @@ function show(id){
  document.querySelector('#title').textContent=d.t;
  document.querySelector('#desc').textContent=d.d;
  document.querySelector('#tags').innerHTML=d.tags.map(x=>`<span class="tag">${x}</span>`).join('');
- document.querySelectorAll('.navbar button[data-island]').forEach(b=>b.classList.toggle('active',b.dataset.island===id));
+ 
+document.querySelectorAll('.navbar button[data-island]').forEach(b=>b.classList.toggle('active',b.dataset.island===id));
 }
 const islandCenters={service:new THREE.Vector3(0,1.5,0),cats:new THREE.Vector3(-17,1.5,1),dogs:new THREE.Vector3(17,1.5,1),play:new THREE.Vector3(0,1.5,-19)};
+// Indoor tour: swap the exterior shell for a furnished, open-front room model.
+const interiorMaterials={
+ floor:mat(0xe7d5b8),wall:mat(0xfff4df),trim:mat(0xc89a68),
+ wood:mat(0x9b704e),linen:mat(0xf3d9c7),green:mat(0x79ad86),
+ blue:mat(0x86c6d8),pink:mat(0xe7a9bd),gold:mat(0xe7c16f)
+};
+const interiorGroups={};
+function makeInterior(id){
+ const g=new THREE.Group();
+ const center=islandCenters[id];
+ g.position.set(center.x,2.12,center.z);
+ scene.add(g);
+ const m=interiorMaterials;
+ mesh(new THREE.BoxGeometry(5.8,.18,4.8),m.floor,g,[0,0,0]);
+ // Back and side walls; front stays open so the room can be viewed clearly.
+ mesh(new THREE.BoxGeometry(5.8,3.0,.16),m.wall,g,[0,1.5,-2.32]);
+ mesh(new THREE.BoxGeometry(.16,3.0,4.65),m.wall,g,[-2.82,1.5,0]);
+ mesh(new THREE.BoxGeometry(.16,3.0,4.65),m.wall,g,[2.82,1.5,0]);
+ for(const x of [-2.68,2.68]){
+  mesh(new THREE.BoxGeometry(.12,3.05,.12),m.trim,g,[x,1.5,-2.22]);
+ }
+ mesh(new THREE.BoxGeometry(5.7,.12,.16),m.trim,g,[0,2.96,-2.25]);
+ if(id==='service'){
+  mesh(new THREE.BoxGeometry(2.65,1.0,.72),m.wood,g,[0,.58,-1.25]);
+  mesh(new THREE.BoxGeometry(2.8,.12,.82),m.gold,g,[0,1.12,-1.25]);
+  mesh(new THREE.BoxGeometry(1.0,.72,.12),m.blue,g,[-1.55,.42,.45]);
+  mesh(new THREE.BoxGeometry(1.0,.72,.12),m.blue,g,[1.55,.42,.45]);
+ }else if(id==='cats'||id==='dogs'){
+  const bedMat=id==='cats'?m.pink:m.blue;
+  for(const x of [-1.35,1.35]){
+   mesh(new THREE.BoxGeometry(1.65,.32,1.45),m.wood,g,[x,.25,-.75]);
+   mesh(new THREE.BoxGeometry(1.45,.22,1.25),bedMat,g,[x,.52,-.75]);
+   mesh(new THREE.BoxGeometry(.42,.34,.42),m.linen,g,[x,.72,-.75]);
+  }
+  mesh(new THREE.BoxGeometry(1.2,.72,.5),m.green,g,[0,.38,1.25]);
+  // A wall-mounted picture gives the room a finished, lived-in feel.
+  mesh(new THREE.BoxGeometry(1.25,.9,.08),m.trim,g,[0,2.0,-2.20]);
+  mesh(new THREE.BoxGeometry(1.08,.72,.04),bedMat,g,[0,2.0,-2.14]);
+ }else{
+  mesh(new THREE.BoxGeometry(1.4,.18,1.4),m.blue,g,[0,.12,0]);
+ }
+
+ // Extra room details: shelves, partitions, windows and pet-care accessories.
+ const addBox=(w,h,d,material,x,y,z)=>mesh(new THREE.BoxGeometry(w,h,d),material,g,[x,y,z]);
+ const addCylinder=(rt,rb,h,material,x,y,z)=>mesh(new THREE.CylinderGeometry(rt,rb,h,10),material,g,[x,y,z]);
+ if(id==='service'){
+  // Reception wall shelving and a welcome sign.
+  addBox(2.25,.12,.35,m.wood,0,2.15,-2.02);
+  addBox(2.25,.12,.35,m.wood,0,1.55,-2.02);
+  for(const x of [-.82,-.25,.38,.88]){
+   addBox(.22,.38,.18,m.gold,x,1.88,-1.78);
+  }
+  addBox(1.7,.48,.08,m.blue,0,2.55,-2.12);
+  // Visitor seating and a small side table.
+  addBox(.9,.22,.55,m.linen,-1.7,.35,.95);
+  addBox(.9,.22,.55,m.linen,1.7,.35,.95);
+  addCylinder(.38,.38,.12,m.wood,0,.58,.95);
+ }else if(id==='cats'){
+  // Cat climbing tower with multiple platforms and scratching columns.
+  addCylinder(.13,.16,1.25,m.wood,-2.05,.72,.95);
+  addBox(.95,.16,.75,m.pink,-2.05,1.42,.95);
+  addBox(.72,.14,.62,m.linen,-2.05,2.05,.95);
+  addCylinder(.11,.13,.75,m.trim,-2.05,1.78,.95);
+  // Litter tray, food bowls and wall shelves.
+  addBox(.95,.2,.62,m.trim,1.9,.16,1.45);
+  addBox(.78,.1,.46,m.linen,1.9,.31,1.45);
+  addCylinder(.2,.2,.12,m.gold,1.15,.14,1.55);
+  addCylinder(.2,.2,.12,m.blue,1.62,.14,1.55);
+  addBox(1.45,.12,.38,m.wood,1.45,1.55,-2.02);
+  addBox(.75,.12,.32,m.pink,1.05,1.78,-2.0);
+  addBox(.75,.12,.32,m.pink,1.85,1.78,-2.0);
+ }else if(id==='dogs'){
+  // Divided resting bays, water/food bowls and a toy basket.
+  addBox(.12,1.25,1.9,m.trim,0,.7,-1.45);
+  addBox(1.05,.12,.12,m.wood,-.65,1.25,-1.45);
+  addBox(1.05,.12,.12,m.wood,.65,1.25,-1.45);
+  addCylinder(.25,.25,.14,m.blue,-1.95,.14,1.45);
+  addCylinder(.25,.25,.14,m.gold,-1.35,.14,1.45);
+  addBox(.75,.45,.55,m.wood,1.95,.32,1.4);
+  addBox(.58,.12,.38,m.linen,1.95,.58,1.4);
+  // Leash hooks and a framed dog-themed wall panel.
+  for(const x of [-1.1,0,1.1]){
+   addBox(.12,.2,.08,m.gold,x,2.35,-2.12);
+  }
+ }
+ // Soft ceiling lamps make the interior read as an indoor space.
+ addCylinder(.38,.38,.12,m.gold,0,2.82,-.35);
+ const lamp=mesh(new THREE.SphereGeometry(.22,12,8),new THREE.MeshBasicMaterial({color:0xfff1c9}),g,[0,2.68,-.35]);
+ g.visible=false;
+ return g;
+}
+['service','cats','dogs'].forEach(id=>interiorGroups[id]=makeInterior(id));
+// Keep the resident cat and dog inside their respective hotel rooms.
+// Re-parenting removes them from the outdoor island without changing the pet models
+// or their existing click/animation handlers.
+catPet.parent.remove(catPet);
+interiorGroups.cats.add(catPet);
+catPet.position.set(-1.15,0.39,0.55);
+catPet.rotation.y=Math.PI;
+catPet.userData.indoorResident=true;
+catPet.userData.indoorPose='sit';
+dogPet.parent.remove(dogPet);
+interiorGroups.dogs.add(dogPet);
+dogPet.position.set(1.15,0.39,0.55);
+dogPet.rotation.y=Math.PI;
+dogPet.userData.indoorResident=true;
+dogPet.userData.indoorPose='lie';
+
+// Receptionist NPC: a friendly staff member standing behind the service counter.
+const receptionist=new THREE.Group();
+receptionist.position.set(0,0,-1.72);
+interiorGroups.service.add(receptionist);
+const staffSkin=mat(0xf1c7a5),staffHair=mat(0x493b35),staffUniform=mat(0x5d9b91);
+const staffWhite=mat(0xfff8eb),staffDark=mat(0x34464a),staffAccent=mat(0xe9c77e);
+mesh(new THREE.CylinderGeometry(.28,.34,.78,9),staffUniform,receptionist,[0,1.02,0]);
+mesh(new THREE.SphereGeometry(.31,12,9),staffSkin,receptionist,[0,1.68,.015]);
+mesh(new THREE.SphereGeometry(.315,12,8,0,Math.PI*2,0,Math.PI*.56),staffHair,receptionist,[0,1.78,-.015]);
+const staffEyes=[];
+for(const x of [-.11,.11]){
+ const eyeWhite=mesh(new THREE.SphereGeometry(.065,10,8),staffWhite,receptionist,[x,1.70,.285]);
+ eyeWhite.scale.set(1,.78,.42);
+ const pupil=mesh(new THREE.SphereGeometry(.031,8,6),staffDark,receptionist,[x,1.70,.314]);
+ const shine=mesh(new THREE.SphereGeometry(.009,6,5),staffWhite,receptionist,[x-.008,1.714,.337]);
+ staffEyes.push({eyeWhite,pupil,shine});
+}
+const staffNose=mesh(new THREE.SphereGeometry(.045,8,6),staffSkin,receptionist,[0,1.59,.30]);
+const staffMouth=mesh(new THREE.SphereGeometry(.026,8,6),staffDark,receptionist,[0,1.535,.315]);
+staffMouth.scale.set(.72,.35,.35);
+let staffSpeaking=false;
+let staffReactionUntil=0;
+let staffLastBlink=-1;
+mesh(new THREE.BoxGeometry(.18,.12,.035),staffAccent,receptionist,[0,1.28,.285]);
+for(const x of [-.13,.13]){
+ const arm=mesh(new THREE.CylinderGeometry(.09,.10,.52,8),staffUniform,receptionist,[x,.94,.06]);
+ arm.rotation.z=x<0?-.35:.35;
+ mesh(new THREE.SphereGeometry(.10,8,6),staffSkin,receptionist,[x*1.65,.70,.12]);
+}
+const staffTarget=mesh(new THREE.SphereGeometry(.72,12,10),
+ new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),receptionist,[0,1.35,.02]);
+staffTarget.userData.isReceptionist=true;
+const staffTargets=[staffTarget];
+let hoveredStaff=false;
+
+
+// RPG-style face-to-face conversation mode.
+const staffDialog=document.createElement('section');
+staffDialog.id='staffDialog';
+staffDialog.setAttribute('aria-live','polite');
+staffDialog.style.cssText='display:none;position:fixed;z-index:40;left:50%;bottom:28px;transform:translateX(-50%);width:min(760px,calc(100vw - 36px));padding:0;border:1px solid #e6d7bf;border-radius:18px;background:linear-gradient(135deg,#fffaf0f5,#f6eadcf5);color:#344a47;box-shadow:0 18px 55px #172c3580;overflow:hidden;font-family:system-ui,sans-serif;backdrop-filter:blur(12px)';
+staffDialog.innerHTML=`
+ <div style="display:flex;align-items:center;gap:12px;padding:13px 20px;background:#547f78;color:#fff">
+  <div style="width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#ffffff2b;font-size:21px">👩‍💼</div>
+  <div><div style="font-weight:800;letter-spacing:.04em">服務中心店員</div><div style="font-size:11px;opacity:.82">SKY PET ISLAND · RECEPTION</div></div>
+  <button id="staffExit" aria-label="結束對話" style="margin-left:auto;border:0;background:#ffffff24;color:white;border-radius:9px;padding:7px 11px;cursor:pointer">結束對話 ✕</button>
+ </div>
+ <div style="padding:18px 22px 12px">
+  <div id="staffDialogText" style="font-size:17px;line-height:1.85;min-height:58px"></div>
+  <div id="staffChoices" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"></div>
+ </div>`;
+document.body.appendChild(staffDialog);
+const staffDialogText=staffDialog.querySelector('#staffDialogText');
+const staffChoices=staffDialog.querySelector('#staffChoices');
+let staffDialogueStep=0;
+let dialogueCameraReturn=null;
+let dialogueTargetReturn=null;
+let dialogueMode=false;
+
+const dialogueStyle=document.createElement('style');
+dialogueStyle.textContent=`
+ body.npc-dialogue-mode header,
+ body.npc-dialogue-mode .hint,
+ body.npc-dialogue-mode .panel,
+ body.npc-dialogue-mode .navbar,
+ body.npc-dialogue-mode #sceneHint,
+ body.npc-dialogue-mode #leaveInterior,
+ body.npc-dialogue-mode #tourCaption {display:none!important}
+ body.npc-dialogue-mode #scene {cursor:default}
+ #staffDialog button.choice{border:1px solid #c7d9d2;border-radius:11px;padding:10px 16px;background:#fff;color:#365c55;font-size:14px;font-weight:700;cursor:pointer;transition:background .15s,transform .15s}
+ #staffDialog button.choice:hover{background:#e7f2ec;transform:translateY(-1px)}
+ #staffDialog button.choice.primary{background:#547f78;color:white;border-color:#547f78}
+ @media(max-width:600px){#staffDialog{bottom:12px!important;width:calc(100vw - 20px)!important}#staffDialogText{font-size:15px!important}}
+`;
+document.head.appendChild(dialogueStyle);
+
+function setDialogueChoices(items){
+ staffReactionUntil=performance.now()+650;
+ staffChoices.replaceChildren();
+ items.forEach(item=>{
+  const button=document.createElement('button');
+  button.className='choice'+(item.primary?' primary':'');
+  button.textContent=item.label;
+  button.addEventListener('click',item.action);
+  staffChoices.appendChild(button);
+ });
+}
+
+function animateReceptionist(now,seconds){
+ // Natural blinking: quick close/open at irregular intervals.
+ const blinkCycle=seconds%4.1;
+ const blinking=(blinkCycle>3.72&&blinkCycle<3.88)||(blinkCycle>1.15&&blinkCycle<1.24);
+ const blinkScale=blinking?.12:1;
+ staffEyes.forEach(({eyeWhite,pupil,shine})=>{
+  eyeWhite.scale.y=.78*blinkScale;
+  pupil.scale.y=.031*blinkScale;
+  shine.visible=!blinking;
+ });
+ const talking=dialogueMode&&staffSpeaking;
+ const reaction=now<staffReactionUntil;
+ // Small head nods while speaking; a warmer, slower nod after player choices.
+ receptionist.rotation.x=talking?Math.sin(seconds*8.5)*.045:(reaction?Math.sin(seconds*4)*.055:Math.sin(seconds*1.2)*.008);
+ receptionist.rotation.y=dialogueMode?Math.sin(seconds*1.1)*.018:0;
+ staffMouth.scale.y=talking?(0.35+Math.abs(Math.sin(seconds*10))*.95):.35;
+ staffMouth.scale.x=talking?.72+Math.abs(Math.sin(seconds*10))*.12:.72;
+}
+function sayAsReceptionist(text){
+ staffSpeaking=true;
+ staffDialogText.textContent=text;
+ staffReactionUntil=performance.now()+700;
+ clearTimeout(window.__staffSpeechTimer);
+ window.__staffSpeechTimer=setTimeout(()=>{staffSpeaking=false;},Math.max(900,Math.min(2600,text.length*55)));
+}
+function beginReceptionDialogue(){
+ if(dialogueMode)return;
+ dialogueMode=true;
+ dialogueCameraReturn=camera.position.clone();
+ dialogueTargetReturn=controls.target.clone();
+ document.body.classList.add('npc-dialogue-mode');
+ staffDialog.style.display='block';
+ staffDialogueStep=0;
+ // Staff faces +Z. Place the camera in front of the counter at eye level.
+ const worldPos=new THREE.Vector3();
+ receptionist.getWorldPosition(worldPos);
+ cameraMove={
+  fromCamera:camera.position.clone(),
+  toCamera:new THREE.Vector3(worldPos.x,worldPos.y+2.05,worldPos.z+3.65),
+  fromTarget:controls.target.clone(),
+  toTarget:new THREE.Vector3(worldPos.x,worldPos.y+1.66,worldPos.z+.08),
+  start:performance.now(),duration:1050
+ };
+ controls.minDistance=2.8;
+ controls.maxDistance=8;
+ receptionist.rotation.y=0;
+ sayAsReceptionist('您好！歡迎來到天空寵物旅館！很高興為您服務。');
+ setDialogueChoices([{label:'繼續',primary:true,action:()=>{
+  sayAsReceptionist('請問今天需要什麼協助呢？');
+  setDialogueChoices([
+   {label:'📅 我要預約住宿',primary:true,action:()=>{
+    endReceptionDialogue(true);
+    document.querySelector('#bookingBtn').click();
+   }},
+   {label:'🐾 了解住宿服務',action:()=>{
+    sayAsReceptionist('我們提供貓咪與狗狗的住宿空間，也能選擇餐食服務。您可以選擇入住與退房日期，再填寫寵物及聯絡資料。');
+    setDialogueChoices([
+     {label:'我想預約住宿',primary:true,action:()=>{
+      endReceptionDialogue(true);
+      document.querySelector('#bookingBtn').click();
+     }},
+     {label:'我再看看',action:()=>{
+      sayAsReceptionist('好的，您可以先參觀園區。有需要時，隨時歡迎回來找我！');
+      setDialogueChoices([{label:'結束對話',primary:true,action:()=>endReceptionDialogue(false)}]);
+     }}
+    ]);
+   }},
+   {label:'只是參觀一下',action:()=>{
+    sayAsReceptionist('當然沒問題！園區裡有貓咪旅館、狗狗旅館和寵物遊樂區，祝您參觀愉快！');
+    setDialogueChoices([{label:'謝謝，再見',primary:true,action:()=>endReceptionDialogue(false)}]);
+   }}
+  ]);
+ }}]);
+}
+function endReceptionDialogue(keepCamera=false){
+ if(!dialogueMode)return;
+ dialogueMode=false;
+ staffSpeaking=false;
+ document.body.classList.remove('npc-dialogue-mode');
+ staffDialog.style.display='none';
+ if(!keepCamera&&dialogueCameraReturn&&dialogueTargetReturn){
+  cameraMove={
+   fromCamera:camera.position.clone(),toCamera:dialogueCameraReturn.clone(),
+   fromTarget:controls.target.clone(),toTarget:dialogueTargetReturn.clone(),
+   start:performance.now(),duration:800
+  };
+ }
+ dialogueCameraReturn=null;dialogueTargetReturn=null;
+ controls.minDistance=4.5;controls.maxDistance=13;
+}
+staffDialog.querySelector('#staffExit').addEventListener('click',()=>endReceptionDialogue(false));
+
+let activeInterior=null;
+let exteriorVisibility=null;
+const exteriorBackground=scene.background.clone();
+const exteriorFog=scene.fog;
+const tourButton=document.createElement('button');
+tourButton.id='leaveInterior';
+tourButton.textContent='← 返回園區';
+tourButton.style.cssText='display:none;position:fixed;z-index:12;left:50%;bottom:26px;transform:translateX(-50%);border:0;border-radius:999px;padding:13px 24px;background:#fff7e8;color:#315b5b;font:700 14px sans-serif;box-shadow:0 8px 24px #24434c33;cursor:pointer';
+document.body.appendChild(tourButton);
+const tourCaption=document.createElement('div');
+tourCaption.style.cssText='display:none;position:fixed;z-index:11;left:50%;top:92px;transform:translateX(-50%);padding:9px 16px;border-radius:14px;background:#ffffffdf;color:#315b5b;font:700 13px sans-serif;box-shadow:0 5px 18px #24434c22;white-space:nowrap';
+document.body.appendChild(tourCaption);
+// Camera state is managed by the existing focus/return functions.
+function enterInterior(id){
+ if(!interiorGroups[id]||activeInterior)return;
+ activeInterior=id;
+
+ // Save and hide the complete outdoor scene so the room becomes the main view.
+ exteriorVisibility=scene.children.map(obj=>({obj,visible:obj.visible}));
+ scene.children.forEach(obj=>{
+  const isLight=obj.isLight;
+  const isRoom=obj===interiorGroups[id];
+  obj.visible=!!(isLight||isRoom);
+ });
+ buildingGroups[id].visible=false;
+ interiorGroups[id].visible=true;
+ scene.background=new THREE.Color(0xf4e9d8);
+ scene.fog=null;
+
+ const center=islandCenters[id];
+ cameraMove={
+  fromCamera:camera.position.clone(),
+  toCamera:new THREE.Vector3(center.x,center.y+5.15,center.z+9.0),
+  fromTarget:controls.target.clone(),
+  toTarget:new THREE.Vector3(center.x,center.y+1.55,center.z-.45),
+  start:performance.now(),duration:1250
+ };
+ controls.minDistance=4.5;
+ controls.maxDistance=13;
+ tourButton.style.display='block';
+ tourCaption.textContent=details[id].t+'｜室內參觀';
+ tourCaption.style.display='block';
+ document.querySelector('#desc').textContent='已切換至室內場景。現在可以看到房間配置；拖曳旋轉視角、滾輪縮放，按「返回園區」離開室內。';
+}
+function leaveInterior(){
+ if(dialogueMode)endReceptionDialogue(true);
+ if(!activeInterior)return;
+ const id=activeInterior;
+ interiorGroups[id].visible=false;
+ // The building is a child of its island group, so restoring only scene-level
+ // visibility does not reset this child's visibility flag.
+ buildingGroups[id].visible=true;
+ if(exteriorVisibility){
+  exteriorVisibility.forEach(({obj,visible})=>obj.visible=visible);
+  exteriorVisibility=null;
+ }
+ scene.background=exteriorBackground;
+ scene.fog=exteriorFog;
+ activeInterior=null;
+ controls.minDistance=7;
+ controls.maxDistance=90;
+ tourButton.style.display='none';
+ tourCaption.style.display='none';
+ focusIsland(id);
+}
+tourButton.addEventListener('click',leaveInterior);
+
+
 let cameraMove=null;
 function focusIsland(id){
  const target=islandCenters[id];if(!target)return;
@@ -919,10 +1471,11 @@ function focusIsland(id){
 }
 const fullView={camera:new THREE.Vector3(31,34,43),target:new THREE.Vector3(0,1,-6)};
 function resetView(){
+ if(activeInterior)leaveInterior();
  cameraMove={fromCamera:camera.position.clone(),toCamera:fullView.camera.clone(),fromTarget:controls.target.clone(),toTarget:fullView.target.clone(),start:performance.now(),duration:1100};
  show('service');
 }
-document.querySelectorAll('.navbar button[data-island]').forEach(b=>b.addEventListener('click',()=>focusIsland(b.dataset.island)));
+document.querySelectorAll('.navbar button[data-island]').forEach(b=>b.addEventListener('click',()=>{if(activeInterior)leaveInterior();focusIsland(b.dataset.island);}));
 
 document.querySelector('#resetView').addEventListener('click',resetView);
 
@@ -1039,6 +1592,8 @@ function updatePointer(e){
  pointer.x=e.clientX/innerWidth*2-1;
  pointer.y=-(e.clientY/innerHeight)*2+1;
  raycaster.setFromCamera(pointer,camera);
+ const staffHits=(activeInterior==='service')?raycaster.intersectObjects(staffTargets,true):[];
+ hoveredStaff=staffHits.length>0;
  const petHits=raycaster.intersectObjects(pets,true);
  let petOwner=null;
  if(petHits.length){
@@ -1053,7 +1608,10 @@ function updatePointer(e){
   if(hoveredBuilding)setBuildingHighlight(hoveredBuilding,true);
  }
  hoveredPet=petOwner;
- if(petOwner){
+ if(hoveredStaff){
+  setHint('👩‍💼 服務中心店員｜點擊對話',true);
+  renderer.domElement.style.cursor='pointer';
+ }else if(petOwner){
   setHint('🐾 '+petOwner.userData.petName+'｜點擊與牠互動',true);
   renderer.domElement.style.cursor='pointer';
  }else if(buildingId){
@@ -1074,12 +1632,27 @@ renderer.domElement.addEventListener('pointerleave',()=>{
 });
 renderer.domElement.addEventListener('click',e=>{
  updatePointer(e);
+ if(activeInterior){
+  if(activeInterior==='service'&&hoveredStaff)beginReceptionDialogue();
+  return;
+ }
  if(hoveredPet){petMessage(hoveredPet);return;}
- if(hoveredBuilding)focusIsland(hoveredBuilding);
+ // Resolve the building directly from the click ray, not only the hover state.
+ pointer.x=e.clientX/innerWidth*2-1;
+ pointer.y=-(e.clientY/innerHeight)*2+1;
+ raycaster.setFromCamera(pointer,camera);
+ const buildingHits=raycaster.intersectObjects(clickable,true);
+ const clickedBuilding=buildingHits.length?getBuildingId(buildingHits[0].object):null;
+ if(clickedBuilding){
+  if(clickedBuilding==='play')focusIsland('play');
+  else enterInterior(clickedBuilding);
+ }
 });
 function animate(){
  requestAnimationFrame(animate);
  const now=performance.now(),seconds=now*.001;
+ animateReceptionist(now,seconds);
+ updateDayNight(now);
  // Slow cloud drift and restrained sky glints keep the background alive.
  driftingClouds.forEach((c,i)=>{
   c.position.x+=c.userData.drift*.0018;
@@ -1099,18 +1672,40 @@ function animate(){
  }
  pets.forEach((p,index)=>{
   const parts=p.userData.parts,isCat=p.userData.isCat;
+  if(p.userData.playgroundRunner&&!p.userData.restingAtNight){
+   const phase=seconds*.72+p.userData.runnerPhase;
+   const cx=p.userData.runnerCenter[0],cz=p.userData.runnerCenter[1];
+   p.position.x=cx+Math.cos(phase)*.82;
+   p.position.z=cz+Math.sin(phase)*.62;
+   p.rotation.y=Math.atan2(Math.sin(phase),Math.cos(phase));
+  }
   const playing=p.userData.action==='play'&&now<p.userData.actionUntil;
+  const indoor=!!p.userData.indoorResident;
+  const pose=p.userData.indoorPose;
   const speed=playing?12:2.4;
-  parts.body.position.y=.48+Math.sin(seconds*speed+index)*.035;
-  parts.head.rotation.x=playing?Math.sin(seconds*8)*.10:Math.sin(seconds*1.7+index)*.025;
+  parts.body.position.y=indoor?(pose==='lie'?.37:.43):.48+Math.sin(seconds*speed+index)*.035;
+  parts.head.position.y=indoor&&pose==='lie'?.91:(indoor&&pose==='sit'?1.02:.955);
+  parts.head.rotation.x=playing?Math.sin(seconds*8)*.10:(indoor&&pose==='lie'?.10:Math.sin(seconds*1.7+index)*.025);
   parts.head.rotation.y=Math.sin(seconds*1.2+index)*.035;
   parts.tailPivot.rotation.x=Math.sin(seconds*(playing?15:5)+index)*(playing?.65:.28);
   parts.tailPivot.rotation.z=Math.sin(seconds*(playing?11:3)+index)*(playing?.35:.12);
   parts.legs.forEach((leg,i)=>{
    const phase=seconds*(playing?13:1.8)+i*Math.PI/2;
-   leg.rotation.x=playing?Math.sin(phase)*.48:Math.sin(phase)*.025;
+   if(indoor&&pose==='sit'){
+    leg.rotation.x=i%2===0?-.42:.78;
+   }else if(indoor&&pose==='lie'){
+    leg.rotation.x=i%2===0?-.95:.95;
+   }else{
+    leg.rotation.x=playing?Math.sin(phase)*.48:Math.sin(phase)*.025;
+   }
   });
-  if(playing){
+  if(indoor){
+   // Interior pets stay at floor level; their previous outdoor Y=2.12
+   // would incorrectly lift them above the room floor after re-parenting.
+   p.position.y=.39+(pose==='lie'?0:Math.sin(seconds*1.8+index)*.008);
+   p.rotation.y=Math.PI+Math.sin(seconds*.65+index)*.025;
+   if(pose==='lie')parts.body.rotation.z=.035;
+  }else if(playing){
    p.position.y=2.12+Math.abs(Math.sin(seconds*9))*.12;
    p.rotation.y=Math.sin(seconds*4)*.16;
   }else{
