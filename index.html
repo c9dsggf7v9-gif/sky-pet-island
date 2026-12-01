@@ -54,10 +54,17 @@ header{position:fixed;z-index:3;left:22px;right:22px;top:18px;display:flex;justi
 .booking-summary{background:#f2f8f4;border-radius:14px;padding:14px;line-height:1.9;font-size:13px;color:#526e70;white-space:pre-line}
 @media(max-width:560px){.booking-grid{grid-template-columns:1fr}.booking-field.full{grid-column:auto}.booking-modal{padding:16px}}
 
+
+#sceneHint{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:20;
+ padding:9px 15px;border:1px solid rgba(255,255,255,.75);border-radius:999px;
+ background:rgba(255,250,240,.88);color:#42645e;font:600 13px/1.3 system-ui,sans-serif;
+ box-shadow:0 5px 18px rgba(48,75,70,.12);pointer-events:none;backdrop-filter:blur(8px);
+ opacity:0;transition:opacity .18s ease}
+#sceneHint.visible{opacity:1}
 </style>
 </head>
 <body>
-<div id="scene"></div>
+<div id="scene"></div><div id="sceneHint">拖曳旋轉・滾輪縮放・點擊建築探索</div>
 <header><div class="brand"><strong>☁️ SKY PET ISLAND</strong><span>FLOATING PET RESORT · PET MODEL UPGRADE</span></div><div class="help">拖曳旋轉・滾輪縮放・點擊建築或寵物</div></header>
 <div class="hint">歡迎來到天空寵物島・點擊建築探索，點擊寵物互動</div>
 <aside class="panel"><div class="kicker" id="kicker">WELCOME TO SKY PET ISLAND</div><h1 id="title">天空寵物度假村</h1><p id="desc">一座漂浮在雲海上的寵物度假島。島上規劃服務中心、貓咪旅館、狗狗旅館與寵物遊樂區。</p><div class="tags" id="tags"><span class="tag">🏡 服務中心</span><span class="tag">🐾 寵物住宿</span><span class="tag">🌿 休閒遊樂</span></div><div class="panel-actions"><button id="bookingBtn">📅 預約住宿</button><button id="noticeBtn" class="secondary">預約須知</button></div></aside>
@@ -98,8 +105,33 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const mount=document.querySelector('#scene');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xc9eaf7);scene.fog=new THREE.Fog(0xc9eaf7,42,100);
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,220);camera.position.set(31,34,43);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;mount.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffffff,0x8eb6a5,2.1));const sun=new THREE.DirectionalLight(0xffffff,2.5);sun.position.set(-12,22,12);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.08;
+mount.appendChild(renderer.domElement);
+
+// Softer, layered lighting: cool sky fill plus warm sunlight and a gentle front fill.
+scene.add(new THREE.HemisphereLight(0xf4fbff,0x88a991,1.75));
+const sun=new THREE.DirectionalLight(0xfff1d8,2.25);
+sun.position.set(-18,30,16);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-42;sun.shadow.camera.right=42;
+sun.shadow.camera.top=42;sun.shadow.camera.bottom=-42;
+sun.shadow.bias=-0.00018;
+sun.shadow.normalBias=0.025;
+scene.add(sun);
+const fillLight=new THREE.DirectionalLight(0xd9f2ff,.72);
+fillLight.position.set(22,15,-20);
+scene.add(fillLight);
+const softFront=new THREE.DirectionalLight(0xffffff,.35);
+softFront.position.set(0,12,28);
+scene.add(softFront);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.06;controls.minDistance=9;controls.maxDistance=78;controls.maxPolarAngle=Math.PI*.48;controls.target.set(0,1.0,-6.0);
 const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
 const grass=mat(0x9bcf9c),grassLight=mat(0xb5dfa7),rock=mat(0x9a887d),rockDark=mat(0x786e70),cream=mat(0xfff1d9),white=mat(0xffffff),mint=mat(0x75b6a0),pink=mat(0xf3b6c6),pink2=mat(0xffd7df),blue=mat(0x8fc8df),blue2=mat(0xd9eff5),orange=mat(0xf1b77f),wood=mat(0xc99d70),water=mat(0x8bd8e9,.3),dark=mat(0x4b6667),stoneLight=mat(0xb5a49a),roofTrim=mat(0x5e9c89),gold=mat(0xf5d18a),glass=mat(0xb8e4ed,.22);
@@ -167,6 +199,41 @@ function makeIsland(id,x,z,r){
   seam.scale.set(.9,.72,.55);
   seam.rotation.set(.25,a,.18);
  }
+
+ // Layered cliff bands: thin angular ledges add readable geological strata.
+ const strataMats=[mat(0x88786f),mat(0xb2a095),mat(0x756c6b)];
+ for(let band=0;band<3;band++){
+  const y=.62-band*.82;
+  const radius=r*(.77-band*.19);
+  const count=13-band*2;
+  for(let i=0;i<count;i++){
+   const a=(i/count)*Math.PI*2+band*.24;
+   const ledge=mesh(new THREE.DodecahedronGeometry(.34-band*.045,0),
+    strataMats[(i+band)%strataMats.length],g,
+    [Math.cos(a)*radius,y+Math.sin(i*1.4)*.09,Math.sin(a)*radius*.82]);
+   ledge.scale.set(1.45,.34,.62);
+   ledge.rotation.set(.12*Math.sin(a),a,.08*Math.cos(a));
+  }
+ }
+
+ // Small polygonal grass tufts and stone edging make the top surface less flat.
+ const tuftMats=[mat(0x8fc68e),mat(0xc0e4a9),mat(0xa6d79a)];
+ const pebbleMats=[mat(0xc7b9a7),mat(0x9f9186)];
+ for(let i=0;i<Math.max(12,Math.floor(r*3));i++){
+  const a=i*2.399963;
+  const rr=r*(.70+(i%4)*.045);
+  const x=Math.cos(a)*rr,z=Math.sin(a)*rr*.88;
+  const tuft=mesh(new THREE.CircleGeometry(.25+(i%3)*.08,5+(i%2)),tuftMats[i%tuftMats.length],g,
+   [x,2.112,z]);
+  tuft.rotation.x=-Math.PI/2;
+  tuft.rotation.z=a;
+  tuft.scale.set(1.15,.72,1);
+  if(i%2===0){
+   const pebble=mesh(new THREE.DodecahedronGeometry(.16+(i%3)*.025,0),pebbleMats[i%2],g,
+    [x*.99,2.17,z*.99]);
+   pebble.scale.set(1.35,.48,.85);
+  }
+ }
  return g;
 }
 islands.service=makeIsland('service',0,0,5.5);
@@ -183,8 +250,11 @@ function bridge(a,b,ra,rb){
  const cx=a.x+ux*(ra+gap/2),cz=a.z+uz*(ra+gap/2);
  const angle=Math.atan2(ux,uz);
  const deck=new THREE.Group();deck.position.set(cx,1.99,cz);deck.rotation.y=angle;scene.add(deck);
- // Main bridge foundation and individual timber boards.
+ // Main bridge foundation, underside beams and individual timber boards.
  mesh(new THREE.BoxGeometry(1.12,.18,gap),wood,deck,[0,0,0]);
+ for(const side of [-1,1]){
+  mesh(new THREE.BoxGeometry(.16,.22,gap),bridgeMat,deck,[side*.40,-.18,0]);
+ }
  const boardCount=Math.max(8,Math.floor(gap/.72));
  for(let i=0;i<boardCount;i++){
   const z=-gap/2+(i+.5)*gap/boardCount;
@@ -198,6 +268,15 @@ function bridge(a,b,ra,rb){
    const z=-gap/2+i*gap/boardCount;
    mesh(new THREE.BoxGeometry(.12,.62,.13),wood,deck,[side*.55,.36,z]);
    mesh(new THREE.BoxGeometry(.18,.08,.18),gold,deck,[side*.55,.69,z]);
+  }
+ }
+ // Small brass nail heads on the walkway boards make the timber construction feel finished.
+ for(let i=0;i<boardCount;i++){
+  const z=-gap/2+(i+.5)*gap/boardCount;
+  for(const side of [-1,1]){
+   const nail=mesh(new THREE.CylinderGeometry(.025,.025,.012,6),gold,deck,
+    [side*.39,.174,z]);
+   nail.rotation.x=Math.PI/2;
   }
  }
  // Small entry stones visually connect the bridge to each island.
@@ -291,6 +370,73 @@ function building(g,id,x,z,roofColor,scale=1){
    mesh(new THREE.SphereGeometry(.10*scale,7,5),white,b,[sx*scale,1.29*scale,1.25*scale]);
   }
   for(let i=0;i<3;i++)mesh(new THREE.BoxGeometry(1.55*scale,.10*scale,.32*scale),stoneLight,b,[0,.10*scale-i*.10*scale,1.72*scale+i*.30*scale]);
+  // A small welcome planter pair and a warm reception counter visible through the entrance.
+  for(const sx of [-1.95,1.95]){
+   mesh(new THREE.CylinderGeometry(.20*scale,.16*scale,.30*scale,7),pink2,b,[sx*scale,.25*scale,1.05*scale]);
+   for(let j=0;j<3;j++){
+    const fl=mesh(new THREE.IcosahedronGeometry(.12*scale,0),j%2?pink:gold,b,
+     [sx*scale+(j-1)*.13*scale,.48*scale,1.05*scale]);
+    fl.scale.y=1.15;
+   }
+  }
+  mesh(new THREE.BoxGeometry(1.05*scale,.42*scale,.32*scale),wood,b,[0,.48*scale,-.38*scale]);
+  mesh(new THREE.BoxGeometry(.96*scale,.07*scale,.35*scale),gold,b,[0,.72*scale,-.38*scale]);
+ }
+
+ // Distinctive pet-themed facade details for the two accommodation buildings.
+ if(id==='cats'){
+  // Paired cat ears rise from the roof ridge; pink inner-ear facets face the visitor.
+  for(const sx of [-.48,.48]){
+   const ear=mesh(new THREE.ConeGeometry(.30*scale,.78*scale,5),roofColor,b,
+    [sx*scale,2.82*scale,.20*scale]);
+   ear.rotation.z=-sx*.22;
+   const inner=mesh(new THREE.ConeGeometry(.145*scale,.48*scale,5),pink2,b,
+    [sx*scale,2.83*scale,.365*scale]);
+   inner.rotation.z=-sx*.22;
+  }
+  // A paw-print plaque sits above the entry, separate from the readable hotel sign.
+  const pawY=.0+1.34*scale,pawZ=1.245*scale;
+  mesh(new THREE.SphereGeometry(.105*scale,8,6),pink2,b,[0,pawY,pawZ]);
+  for(const sx of [-1,1]){
+   for(const sy of [0,1]){
+    mesh(new THREE.SphereGeometry(.052*scale,7,5),pink2,b,
+     [sx*(.13+sy*.035)*scale,(1.45+sy*.08)*scale,pawZ]);
+   }
+  }
+  // Window flower boxes and soft curtains make the cat hotel feel calm and cozy.
+  for(const wx of [-.82,.82]){
+   mesh(new THREE.BoxGeometry(.50*scale,.07*scale,.09*scale),pink,b,[wx,.61*scale,1.20*scale]);
+   for(const side of [-1,1]){
+    const curtain=mesh(new THREE.BoxGeometry(.075*scale,.34*scale,.025*scale),pink2,b,
+     [wx+side*.16*scale,1.0*scale,1.185*scale]);
+    curtain.rotation.z=side*.08;
+   }
+  }
+ }else if(id==='dogs'){
+  // A friendly low-poly bone emblem above the entrance.
+  mesh(new THREE.BoxGeometry(.28*scale,.12*scale,.07*scale),cream,b,[0,1.34*scale,1.245*scale]);
+  for(const sx of [-1,1]){
+   for(const sy of [-1,1]){
+    mesh(new THREE.SphereGeometry(.095*scale,7,5),cream,b,
+     [sx*.16*scale,1.34*scale+sy*.075*scale,1.245*scale]);
+   }
+  }
+  // A small dog-bone roof ornament and blue striped awning.
+  mesh(new THREE.BoxGeometry(.42*scale,.13*scale,.12*scale),gold,b,[0,2.78*scale,.12*scale]);
+  for(const sx of [-1,1]){
+   mesh(new THREE.SphereGeometry(.12*scale,7,5),gold,b,[sx*.22*scale,2.78*scale,.12*scale]);
+  }
+  for(let i=0;i<5;i++){
+   mesh(new THREE.BoxGeometry(.27*scale,.035*scale,.58*scale),i%2?blue2:blue,b,
+    [(-.54+i*.27)*scale,1.365*scale,1.42*scale]);
+  }
+  // A pair of tidy water bowls beside the dog-hotel entrance.
+  for(const sx of [-1,1]){
+   mesh(new THREE.CylinderGeometry(.19*scale,.14*scale,.10*scale,9),blue,b,
+    [sx*1.88*scale,.12*scale,1.45*scale]);
+   mesh(new THREE.CylinderGeometry(.145*scale,.145*scale,.025*scale,9),water,b,
+    [sx*1.88*scale,.18*scale,1.45*scale]);
+  }
  }
  b.traverse(o=>{if(o.isMesh){o.userData.building=id;clickable.push(o)}});
  return b;
@@ -710,12 +856,50 @@ function petMessage(p){
 mesh(new THREE.CylinderGeometry(.75,.9,.22,8),wood,islands.service,[0,2.08,2.7]);
 mesh(new THREE.CylinderGeometry(.48,.48,.12,8),water,islands.service,[0,2.25,2.7]);
 
-// Clouds frame the separated islands; keep the rock silhouettes clean
-function cloud(x,y,z,s){
- const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);const m=mat(0xffffff);
- for(const [px,py,pz,r] of [[0,0,0,.9],[-.65,-.05,0,.62],[.62,.05,.04,.68],[.08,.32,.02,.62]])mesh(new THREE.IcosahedronGeometry(r*s,1),m,g,[px*s,py*s,pz*s]);
+// Soft low-poly cloud banks frame the islands without hiding the buildings.
+const driftingClouds=[];
+const cloudWhite= new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});
+const cloudShade= new THREE.MeshStandardMaterial({color:0xe7f5fb,roughness:1});
+function cloud(x,y,z,s,drift=.12){
+ const g=new THREE.Group();
+ g.position.set(x,y,z);
+ g.userData={baseY:y,phase:(x-z)*.037,drift};
+ scene.add(g);
+ const pieces=[
+  [0,0,0,.92],[-.66,-.07,.02,.62],[.66,-.02,-.02,.68],
+  [.08,.31,-.04,.62],[-.25,.19,.12,.48],[.42,.17,.08,.48]
+ ];
+ pieces.forEach(([px,py,pz,r],i)=>{
+  const puff=mesh(new THREE.IcosahedronGeometry(r*s,1),i===1||i===3?cloudShade:cloudWhite,g,[px*s,py*s,pz*s]);
+  puff.scale.y=.72+(i%2)*.08;
+ });
+ driftingClouds.push(g);
+ return g;
 }
-[[-25,1,-13,1.5],[25,2,-13,1.7],[-25,0,13,1.5],[25,1,13,1.6],[-8,-1,-28,1.3],[8,0,25,1.5]].forEach(v=>cloud(...v));
+[
+ [-27,1,-15,1.65,.10],[27,2,-15,1.8,-.09],
+ [-28,0,14,1.55,.08],[28,1,15,1.7,-.08],
+ [-10,5,-31,1.45,.06],[10,4,29,1.65,-.06],
+ [-39,7,-2,2.0,.05],[39,6,3,1.9,-.05],
+ [-4,8,-39,1.8,.04],[5,7,39,1.9,-.04]
+].forEach(v=>cloud(...v));
+
+// A warm sun disc and a few tiny floating glints add depth to the open sky.
+const sunDiscMat=new THREE.MeshBasicMaterial({color:0xfff0c7});
+const sunDisc=mesh(new THREE.SphereGeometry(2.15,18,12),sunDiscMat,scene,[-31,27,-43]);
+const sunHaloMat=new THREE.MeshBasicMaterial({color:0xfff4d8,transparent:true,opacity:.13,depthWrite:false});
+const sunHalo=mesh(new THREE.SphereGeometry(3.5,18,12),sunHaloMat,scene,[-31,27,-43]);
+const glintMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.72});
+const skyGlints=[];
+for(let i=0;i<18;i++){
+ const a=i*2.399963;
+ const x=Math.cos(a)*(17+(i%4)*5);
+ const z=Math.sin(a)*(19+(i%3)*6);
+ const y=7+(i%5)*2.1;
+ const dot=mesh(new THREE.IcosahedronGeometry(.075+(i%3)*.025,0),glintMat,scene,[x,y,z]);
+ dot.userData={phase:i*.71,baseY:y};
+ skyGlints.push(dot);
+}
 const details={service:{k:'WELCOME CENTER',t:'服務中心',d:'天空島的入口與接待空間。可放置旅館介紹、服務項目、收費說明及聯絡資訊。',tags:['🏡 園區接待','🧾 服務介紹','🗺️ 園區導覽']},cats:{k:'CAT HOTEL',t:'貓咪旅館',d:'獨立規劃的貓咪住宿區，提供安靜舒適的休息環境，與狗狗住宿空間分開。',tags:['🐱 貓咪專屬','🛏️ 獨立房間','🌸 安靜休息']},dogs:{k:'DOG HOTEL',t:'狗狗旅館',d:'狗狗專屬住宿建築，提供舒適的休息空間，與貓咪住宿區分開規劃。',tags:['🐶 狗狗專屬','🛏️ 獨立房間','🌿 戶外活動']},play:{k:'PET PLAYGROUND',t:'寵物遊樂區',d:'擴大戶外遊樂空間，規劃戲水池、敏捷跳圈、穿越隧道、平衡翹翹板、繞桿訓練、踏石、攀爬坡道與休息涼亭，讓毛孩能分區探索、活動與放鬆。',tags:['💦 加大戲水池','🎾 敏捷跳圈','🌀 穿越隧道','🪵 平衡翹翹板','🐾 繞桿踏石','🌳 休息涼亭']}};
 function show(id){
  const d=details[id];if(!d)return;
@@ -729,8 +913,8 @@ const islandCenters={service:new THREE.Vector3(0,1.5,0),cats:new THREE.Vector3(-
 let cameraMove=null;
 function focusIsland(id){
  const target=islandCenters[id];if(!target)return;
- const offset=id==='play'?new THREE.Vector3(33,28,41):new THREE.Vector3(14,13,18);
- cameraMove={fromCamera:camera.position.clone(),toCamera:target.clone().add(offset),fromTarget:controls.target.clone(),toTarget:target.clone(),start:performance.now(),duration:950};
+ const offset=id==='play'?new THREE.Vector3(24,19,30):new THREE.Vector3(9.5,9,12.5);
+ cameraMove={fromCamera:camera.position.clone(),toCamera:target.clone().add(offset),fromTarget:controls.target.clone(),toTarget:target.clone(),start:performance.now(),duration:1150};
  show(id);
 }
 const fullView={camera:new THREE.Vector3(31,34,43),target:new THREE.Vector3(0,1,-6)};
@@ -813,25 +997,99 @@ bookingForm.addEventListener('submit',e=>{
 
 
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
-renderer.domElement.addEventListener('click',e=>{
- pointer.x=e.clientX/innerWidth*2-1;pointer.y=-(e.clientY/innerHeight)*2+1;
+const sceneHint=document.querySelector('#sceneHint');
+let hoveredBuilding=null,hoveredPet=null;
+const originalMaterials=new Map();
+function getBuildingId(object){
+ let obj=object;
+ while(obj){
+  if(obj.userData?.building)return obj.userData.building;
+  if(obj.userData?.id&&details[obj.userData.id])return obj.userData.id;
+  obj=obj.parent;
+ }
+ return null;
+}
+function setBuildingHighlight(id,on){
+ clickable.forEach(meshObj=>{
+  if(meshObj.userData.building!==id)return;
+  if(on){
+   if(!originalMaterials.has(meshObj))originalMaterials.set(meshObj,meshObj.material);
+   if(!meshObj.userData.hoverMaterial){
+    const base=meshObj.material;
+    if(Array.isArray(base)){
+     meshObj.userData.hoverMaterial=base.map(m=>{
+      const c=m.clone();if(c.emissive)c.emissive.set(0x526b35);return c;
+     });
+    }else{
+     const c=base.clone();if(c.emissive)c.emissive.set(0x526b35);
+     meshObj.userData.hoverMaterial=c;
+    }
+   }
+   meshObj.material=meshObj.userData.hoverMaterial;
+  }else if(originalMaterials.has(meshObj)){
+   meshObj.material=originalMaterials.get(meshObj);
+  }
+ });
+}
+function setHint(text,visible){
+ sceneHint.textContent=text;
+ sceneHint.classList.toggle('visible',visible);
+}
+function updatePointer(e){
+ pointer.x=e.clientX/innerWidth*2-1;
+ pointer.y=-(e.clientY/innerHeight)*2+1;
  raycaster.setFromCamera(pointer,camera);
- const petHits=raycaster.intersectObjects(pets.map(p=>p),true);
+ const petHits=raycaster.intersectObjects(pets,true);
+ let petOwner=null;
  if(petHits.length){
-  let obj=petHits[0].object,owner=obj.userData.petOwner;
-  while(!owner&&obj.parent){obj=obj.parent;owner=obj.userData.petOwner;}
-  if(owner){petMessage(owner);return;}
+  let obj=petHits[0].object;petOwner=obj.userData.petOwner;
+  while(!petOwner&&obj.parent){obj=obj.parent;petOwner=obj.userData.petOwner;}
  }
  const hits=raycaster.intersectObjects(clickable,true);
- if(hits.length){
-  let obj=hits[0].object,id=obj.userData.building;
-  while(!id&&obj.parent){obj=obj.parent;id=obj.userData.id;}
-  if(id)focusIsland(id);
+ const buildingId=hits.length?getBuildingId(hits[0].object):null;
+ if(buildingId!==hoveredBuilding){
+  if(hoveredBuilding)setBuildingHighlight(hoveredBuilding,false);
+  hoveredBuilding=buildingId;
+  if(hoveredBuilding)setBuildingHighlight(hoveredBuilding,true);
  }
+ hoveredPet=petOwner;
+ if(petOwner){
+  setHint('🐾 '+petOwner.userData.petName+'｜點擊與牠互動',true);
+  renderer.domElement.style.cursor='pointer';
+ }else if(buildingId){
+  const labels={service:'🏡 服務中心',cats:'🐱 貓咪旅館',dogs:'🐶 狗狗旅館',play:'🎾 寵物遊樂區'};
+  setHint((labels[buildingId]||'探索區域')+'｜點擊前往',true);
+  renderer.domElement.style.cursor='pointer';
+ }else{
+  setHint('拖曳旋轉・滾輪縮放・點擊建築探索',true);
+  renderer.domElement.style.cursor='grab';
+ }
+}
+renderer.domElement.addEventListener('pointermove',updatePointer);
+renderer.domElement.addEventListener('pointerleave',()=>{
+ if(hoveredBuilding)setBuildingHighlight(hoveredBuilding,false);
+ hoveredBuilding=null;hoveredPet=null;
+ renderer.domElement.style.cursor='grab';
+ setHint('',false);
+});
+renderer.domElement.addEventListener('click',e=>{
+ updatePointer(e);
+ if(hoveredPet){petMessage(hoveredPet);return;}
+ if(hoveredBuilding)focusIsland(hoveredBuilding);
 });
 function animate(){
  requestAnimationFrame(animate);
  const now=performance.now(),seconds=now*.001;
+ // Slow cloud drift and restrained sky glints keep the background alive.
+ driftingClouds.forEach((c,i)=>{
+  c.position.x+=c.userData.drift*.0018;
+  c.position.y=c.userData.baseY+Math.sin(seconds*.22+c.userData.phase)*.12;
+  if(c.position.x>43)c.position.x=-43;
+  if(c.position.x< -43)c.position.x=43;
+ });
+ skyGlints.forEach((dot,i)=>{
+  dot.position.y=dot.userData.baseY+Math.sin(seconds*.7+dot.userData.phase)*.16;
+ });
  if(cameraMove){
   const t=Math.min(1,(now-cameraMove.start)/cameraMove.duration);
   const eased=t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
